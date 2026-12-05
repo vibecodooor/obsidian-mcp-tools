@@ -9,8 +9,13 @@ const PROTOCOL = USE_HTTP ? "http" : "https";
 const HOST = process.env.OBSIDIAN_HOST || "127.0.0.1";
 export const BASE_URL = `${PROTOCOL}://${HOST}:${PORT}`;
 
-// Disable TLS certificate validation for local self-signed certificates
-process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+export function isLoopbackHost(host: string): boolean {
+  const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
+  return normalized === "127.0.0.1" || normalized === "localhost" || normalized === "::1";
+}
+
+// Trust only the local Obsidian endpoint's self-signed certificate.
+// Remote fetch tools must keep standard TLS verification.
 
 /**
  * Makes a request to the Obsidian Local REST API with the provided path and optional request options.
@@ -31,7 +36,7 @@ export async function makeRequest<
   const API_KEY = process.env.OBSIDIAN_API_KEY;
   if (!API_KEY) {
     logger.error("OBSIDIAN_API_KEY environment variable is required", {
-      env: process.env,
+      variable: "OBSIDIAN_API_KEY",
     });
     throw new Error("OBSIDIAN_API_KEY environment variable is required");
   }
@@ -39,6 +44,7 @@ export async function makeRequest<
   const url = `${BASE_URL}${path}`;
   const response = await fetch(url, {
     ...init,
+    ...(!USE_HTTP && isLoopbackHost(HOST) ? { tls: { rejectUnauthorized: false } } : {}),
     headers: {
       Authorization: `Bearer ${API_KEY}`,
       "Content-Type": "text/markdown",
